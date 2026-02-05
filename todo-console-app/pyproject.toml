@@ -1,0 +1,20 @@
+[project]
+name = "todo-console-app"
+version = "1.0.0"
+description = "A command-line todo application with in-memory storage"
+authors = [{name = "Developer", email = "developer@example.com"}]
+requires-python = ">=3.13"
+classifiers = [
+    "Programming Language :: Python :: 3",
+    "License :: OSI Approved :: MIT License",
+    "Operating System :: OS Independent",
+]
+dependencies = [
+    "rich>=14.0.0",
+]
+
+[tool.uv]
+dev-dependencies = []
+
+[project.scripts]
+todo-app = "main:main"
