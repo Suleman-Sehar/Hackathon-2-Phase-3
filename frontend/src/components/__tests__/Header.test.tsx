@@ -73,7 +73,7 @@ describe('Header', () => {
 
   it('shows loading state while logging out', async () => {
     const user = userEvent.setup()
-    let resolvePromise: (value: any) => void
+    let resolvePromise: (value: unknown) => void
 
     const fetchPromise = new Promise((resolve) => {
       resolvePromise = resolve
@@ -99,7 +99,7 @@ describe('Header', () => {
 
   it('disables logout button while loading', async () => {
     const user = userEvent.setup()
-    let resolvePromise: (value: any) => void
+    let resolvePromise: (value: unknown) => void
 
     const fetchPromise = new Promise((resolve) => {
       resolvePromise = resolve
@@ -214,7 +214,7 @@ describe('Header', () => {
 
   it('prevents multiple logout requests', async () => {
     const user = userEvent.setup()
-    let resolvePromise: (value: any) => void
+    let resolvePromise: (value: unknown) => void
 
     const fetchPromise = new Promise((resolve) => {
       resolvePromise = resolve
@@ -239,7 +239,7 @@ describe('Header', () => {
 
   it('shows loading spinner icon when logging out', async () => {
     const user = userEvent.setup()
-    let resolvePromise: (value: any) => void
+    let resolvePromise: (value: unknown) => void
 
     const fetchPromise = new Promise((resolve) => {
       resolvePromise = resolve

@@ -1,4 +1,4 @@
-import { render, screen, fireEvent, waitFor } from '@testing-library/react'
+import { render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import TaskList from '../TaskList'
 import { toast } from 'react-hot-toast'
@@ -8,7 +8,12 @@ jest.mock('react-hot-toast')
 
 // Mock TaskItem component to simplify testing
 jest.mock('../TaskItem', () => {
-  return function MockTaskItem({ task, onUpdate, onDelete, isLoading }: any) {
+  return function MockTaskItem({ task, onUpdate, onDelete, isLoading }: {
+    task: { id: string; title: string; completed: boolean };
+    onUpdate: (id: string, completed: boolean) => void;
+    onDelete: (id: string) => void;
+    isLoading?: boolean;
+  }) {
     return (
       <div data-testid={`task-${task.id}`}>
         <span>{task.title}</span>
@@ -132,7 +137,7 @@ describe('TaskList', () => {
   it('performs optimistic update when toggling task', async () => {
     const user = userEvent.setup()
     const mockOnTasksChange = jest.fn()
-    let resolvePromise: (value: any) => void
+    let resolvePromise: (value: unknown) => void
 
     const fetchPromise = new Promise((resolve) => {
       resolvePromise = resolve
@@ -235,7 +240,7 @@ describe('TaskList', () => {
   it('performs optimistic delete', async () => {
     const user = userEvent.setup()
     const mockOnTasksChange = jest.fn()
-    let resolvePromise: (value: any) => void
+    let resolvePromise: (value: unknown) => void
 
     const fetchPromise = new Promise((resolve) => {
       resolvePromise = resolve
@@ -301,7 +306,7 @@ describe('TaskList', () => {
   it('prevents multiple simultaneous operations on same task', async () => {
     const user = userEvent.setup()
     const mockOnTasksChange = jest.fn()
-    let resolvePromise: (value: any) => void
+    let resolvePromise: (value: unknown) => void
 
     const fetchPromise = new Promise((resolve) => {
       resolvePromise = resolve

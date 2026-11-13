@@ -1,7 +1,7 @@
 """Message model and MessageRole enum for conversation history."""
 from enum import Enum
 from sqlmodel import SQLModel, Field, Relationship
-from sqlalchemy import Column, Text, Index
+from sqlalchemy import Column, Text, Index, ForeignKey
 from sqlalchemy.sql import func
 from datetime import datetime
 from typing import Optional, TYPE_CHECKING
@@ -23,8 +23,11 @@ class Message(SQLModel, table=True):
     id: Optional[int] = Field(default=None, primary_key=True)
     user_id: str = Field(nullable=False)
     conversation_id: int = Field(
-        foreign_key="conversations.id",
-        nullable=False
+        sa_column=Column(
+            "conversation_id",
+            ForeignKey("conversations.id", ondelete="CASCADE"),
+            nullable=False,
+        )
     )
     role: MessageRole = Field(nullable=False)
     content: str = Field(sa_column=Column(Text, nullable=False))
@@ -34,8 +37,7 @@ class Message(SQLModel, table=True):
         sa_column_kwargs={"server_default": func.now()}
     )
 
-    # Relationship to conversation - disabled for async compatibility
-    # conversation: Optional["Conversation"] = Relationship(back_populates="messages")
+    conversation: Optional["Conversation"] = Relationship(back_populates="messages")
 
     __table_args__ = (
         Index("ix_messages_conversation_id_created_at", "conversation_id", "created_at"),

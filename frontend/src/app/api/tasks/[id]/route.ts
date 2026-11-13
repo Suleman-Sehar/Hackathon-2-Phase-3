@@ -9,6 +9,7 @@ export async function PATCH(
   context: { params: Promise<{ id: string }> }
 ) {
   try {
+    void request;
     const params = await context.params;
     const taskId = params.id;
 
@@ -46,7 +47,7 @@ export async function PATCH(
   } catch (error) {
     console.error('Error toggling task:', error);
     return NextResponse.json(
-      { detail: error instanceof Error ? error.message : 'An error occurred while toggling task' },
+      { detail: 'An error occurred while toggling task' },
       { status: 500 }
     );
   }

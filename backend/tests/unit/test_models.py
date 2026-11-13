@@ -2,7 +2,7 @@
 Unit tests for SQLModel entities and Pydantic models.
 """
 import pytest
-from datetime import datetime
+from datetime import datetime, timezone
 from pydantic import ValidationError
 from src.models.task import Task, TaskCreate, TaskUpdate, TaskResponse, User
 from src.models.conversation import Conversation
@@ -18,7 +18,7 @@ class TestUserModel:
             id="user123",
             email="test@example.com",
             password_hash="hashed_password",
-            created_at=datetime.utcnow()
+            created_at=datetime.now(timezone.utc)
         )
         assert user.id == "user123"
         assert user.email == "test@example.com"
@@ -176,8 +176,8 @@ class TestTaskResponseModel:
             title="Test task",
             description="Test description",
             completed=False,
-            created_at=datetime.utcnow(),
-            updated_at=datetime.utcnow()
+            created_at=datetime.now(timezone.utc),
+            updated_at=datetime.now(timezone.utc)
         )
         response = TaskResponse.model_validate(task)
         assert response.id == 1

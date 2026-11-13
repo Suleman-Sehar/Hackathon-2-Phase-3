@@ -1,12 +1,12 @@
-// src/app/api/auth/signout/route.ts
-import { NextRequest, NextResponse } from 'next/server';
+import { NextResponse } from 'next/server';
+import { cookies } from 'next/headers';
 
 const BACKEND_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000';
 
-export async function POST(request: NextRequest) {
+export async function POST() {
   try {
-    // Extract the auth token from cookies
-    const authCookie = request.cookies.get('auth-token');
+    const cookieStore = await cookies();
+    const authCookie = cookieStore.get('auth-token');
 
     if (!authCookie) {
       return NextResponse.json(
@@ -25,15 +25,11 @@ export async function POST(request: NextRequest) {
     });
 
     if (backendResponse.ok) {
-      // Create response and clear the auth cookie
       const response = NextResponse.json(
         { message: 'Signed out successfully' },
         { status: 200 }
       );
-
-      // Clear the auth token cookie
       response.cookies.delete('auth-token');
-
       return response;
     } else {
       const errorData = await backendResponse.json();
@@ -42,7 +38,7 @@ export async function POST(request: NextRequest) {
         { status: backendResponse.status }
       );
     }
-  } catch (error) {
+  } catch {
     return NextResponse.json(
       { message: 'An error occurred during signout' },
       { status: 500 }

@@ -6,12 +6,11 @@ with function calling for task management operations.
 
 This module provides:
 - ToolCallRecord, AgentResponse, AgentConfig dataclasses
-- SYSTEM_PROMPT constant for TaskBot persona
 - run_gemini_agent() for processing messages with tool execution loop
 - run_gemini_agent_safe() error handling wrapper
 - build_contents_from_history() for history conversion
 
-All context is passed per-request; no in-memory state is maintained.
+All context is passed per-request; configuration is read from environment.
 """
 
 import os
@@ -20,12 +19,8 @@ from dataclasses import dataclass
 from typing import Any, Optional
 
 from google import genai
+from google.genai import errors as genai_errors
 from google.genai import types
-from google.api_core.exceptions import (
-    ResourceExhausted,
-    ServiceUnavailable,
-    DeadlineExceeded
-)
 from sqlmodel.ext.asyncio.session import AsyncSession
 
 from src.gemini.tools import get_task_tools
@@ -67,42 +62,40 @@ class AgentConfig:
     @classmethod
     def from_env(cls) -> "AgentConfig":
         """Load configuration from environment variables."""
-        api_key = os.environ.get("GEMINI_API_KEY")
+        api_key = os.environ.get("GEMINI_API_KEY", "").strip()
         if not api_key:
             raise ValueError("GEMINI_API_KEY environment variable is required")
         return cls(
             api_key=api_key,
-            model=os.environ.get("GEMINI_MODEL", "gemini-2.0-flash"),
+            model=os.environ.get("GEMINI_MODEL", "gemini-2.0-flash").strip() or "gemini-2.0-flash",
             max_iterations=int(os.environ.get("MAX_TOOL_ITERATIONS", "5")),
-            max_history_messages=int(os.environ.get("MAX_HISTORY_MESSAGES", "20"))
+            max_history_messages=int(os.environ.get("MAX_HISTORY_MESSAGES", os.environ.get("HISTORY_MESSAGE_LIMIT", "20")))
         )
 
 
 # =============================================================================
-# Client Singleton (T009, T010)
+# Client / Config (read from environment per request)
 # =============================================================================
 
-_client: Optional[genai.Client] = None
-_config: Optional[AgentConfig] = None
+_client_cache: dict[tuple[str, str], genai.Client] = {}
 
 
 def get_gemini_client() -> genai.Client:
-    """Get or create the Gemini client singleton."""
-    global _client, _config
-    if _client is None:
-        _config = AgentConfig.from_env()
-        _client = genai.Client(api_key=_config.api_key)
-        logger.info(f"Initialized Gemini client with model: {_config.model}")
-    return _client
+    """Get or create a Gemini client for the current API key."""
+    config = AgentConfig.from_env()
+    cache_key = (config.api_key, config.model)
+    client = _client_cache.get(cache_key)
+    if client is None:
+        _client_cache.clear()
+        client = genai.Client(api_key=config.api_key)
+        _client_cache[cache_key] = client
+        logger.info("Initialized Gemini client with model=%s", config.model)
+    return client
 
 
 def get_config() -> AgentConfig:
-    """Get the agent configuration."""
-    global _config
-    if _config is None:
-        get_gemini_client()  # This initializes config
-    assert _config is not None
-    return _config
+    """Get agent configuration from environment."""
+    return AgentConfig.from_env()
 
 
 # =============================================================================
@@ -219,7 +212,7 @@ async def run_gemini_agent(
             tool_calls=[]
         )
 
-    logger.info(f"Agent request started user_id={user_id} message={new_message[:50]}...")
+    logger.info("Agent request started user_id=%s message=%s", user_id, new_message[:50])
 
     # Build contents from history
     contents = build_contents_from_history(history, config.max_history_messages)
@@ -242,7 +235,7 @@ async def run_gemini_agent(
 
     # T027-T030: Tool execution loop with max iterations
     for iteration in range(config.max_iterations):
-        logger.debug(f"Gemini call iteration={iteration}")
+        logger.debug("Gemini call iteration=%s", iteration)
 
         # Call Gemini API
         response = await client.aio.models.generate_content(
@@ -256,8 +249,9 @@ async def run_gemini_agent(
             # No function calls - return final text response
             final_text = response.text or "I'm not sure how to respond to that."
             logger.info(
-                f"Response generated text_length={len(final_text)} "
-                f"tool_count={len(tool_calls_executed)}"
+                "Response generated text_length=%s tool_count=%s",
+                len(final_text),
+                len(tool_calls_executed),
             )
             return AgentResponse(
                 text=final_text,
@@ -274,13 +268,13 @@ async def run_gemini_agent(
             fn_args["user_id"] = user_id
 
             # T025: Log function call detection
-            logger.info(f"Function call detected tool={fn_name} args={fn_args}")
+            logger.info("Function call detected tool=%s", fn_name)
 
             # T021: Execute tool via dispatch
             result = await execute_tool(fn_name, fn_args, db_session)
 
             # T026: Log tool execution result
-            logger.info(f"Tool execution result tool={fn_name} status={result.get('status')}")
+            logger.info("Tool execution result tool=%s status=%s", fn_name, result.get("status"))
 
             # T022: Track execution
             tool_calls_executed.append(ToolCallRecord(
@@ -313,6 +307,44 @@ async def run_gemini_agent(
 # Error Handling Wrapper (T034-T040)
 # =============================================================================
 
+def _is_missing_or_invalid_api_key(exc: Exception) -> bool:
+    msg = str(exc).lower()
+    markers = [
+        "api key not valid",
+        "api_key_invalid",
+        "invalid api key",
+        "api key expired",
+        "api key missing",
+        "missing key",
+        "permission denied",
+        "unauthenticated",
+        "401",
+        "403",
+    ]
+    return any(m in msg for m in markers)
+
+
+def _is_rate_limited(exc: Exception) -> bool:
+    if isinstance(exc, genai_errors.ClientError):
+        code = getattr(exc, "code", None) or getattr(exc, "status", None)
+        if str(code) == "429":
+            return True
+    msg = str(exc).lower()
+    return "429" in msg or "rate" in msg or "quota" in msg or "resource exhausted" in msg
+
+
+def _is_model_unavailable(exc: Exception) -> bool:
+    msg = str(exc).lower()
+    markers = [
+        "model",
+        "not found",
+        "not supported",
+        "unavailable",
+        "404",
+    ]
+    return any(m in msg for m in markers) and ("model" in msg or "404" in msg)
+
+
 async def run_gemini_agent_safe(
     user_id: str,
     history: list[dict],
@@ -337,39 +369,66 @@ async def run_gemini_agent_safe(
     try:
         return await run_gemini_agent(user_id, history, new_message, db_session)
 
-    except ResourceExhausted:
-        # T035: Rate limit hit
-        logger.warning("Gemini rate limit hit")
+    except ValueError:
+        # Configuration errors (missing/invalid env configuration)
+        logger.exception("Gemini configuration error")
         return AgentResponse(
-            text="I'm a bit busy right now. Please try again in a moment!",
+            text="The AI assistant isn't configured correctly yet. Please check the server's API key settings.",
             tool_calls=[]
         )
 
-    except ServiceUnavailable:
-        # T036: Server error
-        logger.error("Gemini service unavailable")
+    except genai_errors.ClientError as exc:
+        logger.exception("Gemini client error type=%s", type(exc).__name__)
+        if _is_rate_limited(exc):
+            return AgentResponse(
+                text="I'm a bit busy right now. Please try again in a moment!",
+                tool_calls=[]
+            )
+        if _is_missing_or_invalid_api_key(exc):
+            return AgentResponse(
+                text="The AI assistant isn't configured correctly yet. Please check the server's API key settings.",
+                tool_calls=[]
+            )
+        if _is_model_unavailable(exc):
+            return AgentResponse(
+                text="The AI model is currently unavailable. Please try again later.",
+                tool_calls=[]
+            )
+        return AgentResponse(
+            text="Something went wrong on my end. Please try again.",
+            tool_calls=[]
+        )
+
+    except genai_errors.ServerError as exc:
+        logger.exception("Gemini server error type=%s", type(exc).__name__)
+        if _is_rate_limited(exc):
+            return AgentResponse(
+                text="I'm a bit busy right now. Please try again in a moment!",
+                tool_calls=[]
+            )
+        if _is_model_unavailable(exc):
+            return AgentResponse(
+                text="The AI model is currently unavailable. Please try again later.",
+                tool_calls=[]
+            )
         return AgentResponse(
             text="I'm having trouble connecting. Please try again shortly.",
             tool_calls=[]
         )
 
-    except DeadlineExceeded:
-        # T037: Timeout
-        logger.error("Gemini request timeout")
+    except genai_errors.APIError as exc:
+        logger.exception("Gemini API error type=%s", type(exc).__name__)
+        if _is_rate_limited(exc):
+            return AgentResponse(
+                text="I'm a bit busy right now. Please try again in a moment!",
+                tool_calls=[]
+            )
         return AgentResponse(
-            text="That took too long. Could you try a simpler request?",
+            text="Something went wrong on my end. Please try again.",
             tool_calls=[]
         )
 
-    except ValueError as e:
-        # T038: Configuration errors (missing API key)
-        logger.error(f"Configuration error: {e}")
-        return AgentResponse(
-            text="Something's not configured correctly. Please contact support.",
-            tool_calls=[]
-        )
-
-    except Exception as e:
+    except Exception:
         # T039: Generic fallback
         logger.exception("Unexpected error in agent")
         return AgentResponse(

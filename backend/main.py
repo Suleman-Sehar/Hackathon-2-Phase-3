@@ -40,7 +40,8 @@ app = FastAPI(
     title="Todo AI Chat API",
     description="AI-powered task management with natural language chat interface",
     version="1.0.0",
-    lifespan=lifespan
+    lifespan=lifespan,
+    redirect_slashes=False
 )
 
 
@@ -100,8 +101,12 @@ async def handle_validation_error(request: Request, exc: RequestValidationError)
 @app.exception_handler(Exception)
 async def handle_generic_exception(request: Request, exc: Exception):
     """T028: Handle all unhandled exceptions with user-friendly message."""
-    # T030: Log the actual exception for debugging
-    logger.exception(f"Unhandled exception: {exc}")
+    # T030: Log the full exception details for debugging without leaking to clients
+    logger.exception(
+        "Unhandled exception type=%s message=%s",
+        type(exc).__name__,
+        str(exc),
+    )
     # T028: Return friendly message without stack trace
     return JSONResponse(
         status_code=500,
@@ -117,12 +122,13 @@ async def handle_generic_exception(request: Request, exc: Exception):
 # CORS Middleware (T015)
 # =============================================================================
 
-# Get CORS origin from environment with fallback
-FRONTEND_ORIGIN = os.environ.get("FRONTEND_ORIGIN", "http://localhost:3000")
+# Get CORS origins from environment with fallback
+raw_origins = os.environ.get("CORS_ORIGINS") or os.environ.get("FRONTEND_ORIGIN", "http://localhost:3000")
+allow_origins = [origin.strip() for origin in raw_origins.split(",") if origin.strip()]
 
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=[FRONTEND_ORIGIN],
+    allow_origins=allow_origins,
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],

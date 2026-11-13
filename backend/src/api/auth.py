@@ -9,7 +9,7 @@ from sqlmodel import select
 import hashlib
 import os
 import jwt
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 
 router = APIRouter()
 
@@ -33,7 +33,8 @@ def hash_password(password: str) -> str:
     return hashlib.sha256(password.encode()).hexdigest()
 
 
-@router.post("/signup")
+@router.post("/signup", include_in_schema=False)
+@router.post("/signup/")
 async def signup(
     auth_request: AuthRequest,
     session: AsyncSession = Depends(get_session)
@@ -53,7 +54,7 @@ async def signup(
         )
 
     # Create user ID
-    user_id = f"user_{auth_request.email.split('@')[0]}_{int(datetime.utcnow().timestamp())}"
+    user_id = f"user_{auth_request.email.split('@')[0]}_{int(datetime.now(timezone.utc).timestamp())}"
 
     # Create user in database
     user = User(
@@ -68,8 +69,8 @@ async def signup(
     token_data = {
         "sub": user_id,  # Subject (user ID)
         "email": auth_request.email,
-        "exp": datetime.utcnow() + timedelta(days=7),  # Token expires in 7 days
-        "iat": datetime.utcnow(),  # Issued at
+        "exp": datetime.now(timezone.utc) + timedelta(days=7),  # Token expires in 7 days
+        "iat": datetime.now(timezone.utc),  # Issued at
     }
 
     token = jwt.encode(token_data, SECRET_KEY, algorithm=ALGORITHM)
@@ -82,7 +83,8 @@ async def signup(
     }
 
 
-@router.post("/signin")
+@router.post("/signin", include_in_schema=False)
+@router.post("/signin/")
 async def signin(
     auth_request: AuthRequest,
     session: AsyncSession = Depends(get_session)
@@ -112,7 +114,7 @@ async def signin(
         user_id = user.id
     else:
         # User doesn't exist - create for easy development
-        user_id = f"user_{auth_request.email.split('@')[0]}_{int(datetime.utcnow().timestamp())}"
+        user_id = f"user_{auth_request.email.split('@')[0]}_{int(datetime.now(timezone.utc).timestamp())}"
         new_user = User(
             id=user_id,
             email=auth_request.email,
@@ -125,8 +127,8 @@ async def signin(
     token_data = {
         "sub": user_id,  # Subject (user ID)
         "email": auth_request.email,
-        "exp": datetime.utcnow() + timedelta(days=7),  # Token expires in 7 days
-        "iat": datetime.utcnow(),  # Issued at
+        "exp": datetime.now(timezone.utc) + timedelta(days=7),  # Token expires in 7 days
+        "iat": datetime.now(timezone.utc),  # Issued at
     }
 
     token = jwt.encode(token_data, SECRET_KEY, algorithm=ALGORITHM)
@@ -138,14 +140,16 @@ async def signin(
         "message": "Signed in successfully"
     }
 
-@router.post("/signout")
+@router.post("/signout", include_in_schema=False)
+@router.post("/signout/")
 async def signout():
     """
     Signout endpoint - in a real implementation, this might invalidate tokens.
     """
     return {"message": "Signed out successfully"}
 
-@router.get("/session")
+@router.get("/session", include_in_schema=False)
+@router.get("/session/")
 async def get_session(current_user_id: str = Depends(get_current_user)):
     """
     Get current session information using JWT validation.

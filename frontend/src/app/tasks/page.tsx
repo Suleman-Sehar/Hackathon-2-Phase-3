@@ -1,12 +1,12 @@
 'use client';
 
-import { useState, useEffect } from 'react';
-import { redirect } from 'next/navigation';
+import { useState, useEffect, useCallback } from 'react';
 import Header from '@/components/Header';
 import TaskListClient from '@/components/TaskList';
 import TaskFormModal from '@/components/TaskFormModal';
 import StatsCard from '@/components/StatsCard';
 import { fetchTasks } from '@/lib/api';
+import { CheckCircle2, Clock, ListTodo, AlertCircle } from 'lucide-react';
 
 interface Task {
   id: number;
@@ -23,15 +23,8 @@ interface Task {
 export default function TasksPage() {
   const [showTaskForm, setShowTaskForm] = useState(false);
   const [tasks, setTasks] = useState<Task[]>([]);
-  const [loading, setLoading] = useState(true);
 
-  // Load tasks for stats
-  useEffect(() => {
-    loadTasks();
-  }, []);
-
-  const loadTasks = async () => {
-    setLoading(true);
+  const loadTasks = useCallback(async () => {
     try {
       const response = await fetchTasks();
       if (response.data) {
@@ -39,17 +32,17 @@ export default function TasksPage() {
       }
     } catch (error) {
       console.error('Failed to load tasks', error);
-    } finally {
-      setLoading(false);
     }
-  };
+  }, []);
 
-  // Calculate stats
+  useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    void loadTasks();
+  }, [loadTasks]);
+
   const totalTasks = tasks.length;
   const completedTasks = tasks.filter((task) => task.completed).length;
   const activeTasks = totalTasks - completedTasks;
-
-  // Calculate overdue tasks (tasks with due_date in the past and not completed)
   const today = new Date();
   today.setHours(0, 0, 0, 0);
   const overdueTasks = tasks.filter((task) => {
@@ -61,34 +54,34 @@ export default function TasksPage() {
 
   const handleTaskCreated = () => {
     setShowTaskForm(false);
-    loadTasks(); // Refresh tasks
+    loadTasks();
   };
 
   return (
-    <>
+    <div className="min-h-screen bg-[var(--background)]">
       <Header onAddTask={() => setShowTaskForm(true)} />
-      <main className="min-h-screen bg-gray-50 py-8" role="main">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-          {/* Stats Dashboard */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 mb-8">
-            <StatsCard label="Total Tasks" value={totalTasks} />
-            <StatsCard label="Completed" value={completedTasks} />
-            <StatsCard label="Active" value={activeTasks} />
-            <StatsCard label="Overdue" value={overdueTasks} />
-          </div>
-
-          {/* Task List */}
-          <TaskListClient key={tasks.length} />
+      <main className="mx-auto max-w-7xl px-4 py-8 sm:px-6 lg:px-8" role="main">
+        <div className="mb-8">
+          <h1 className="text-2xl font-semibold tracking-tight">Tasks</h1>
+          <p className="mt-1 text-sm text-[var(--muted)]">Manage and track your work</p>
         </div>
+
+        <div className="mb-8 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+          <StatsCard label="Total Tasks" value={totalTasks} icon={<ListTodo className="h-5 w-5" />} />
+          <StatsCard label="Completed" value={completedTasks} icon={<CheckCircle2 className="h-5 w-5" />} />
+          <StatsCard label="Active" value={activeTasks} icon={<Clock className="h-5 w-5" />} />
+          <StatsCard label="Overdue" value={overdueTasks} icon={<AlertCircle className="h-5 w-5" />} />
+        </div>
+
+        <TaskListClient key={tasks.length} />
       </main>
 
-      {/* Task Form Modal */}
       {showTaskForm && (
         <TaskFormModal
           onClose={() => setShowTaskForm(false)}
           onTaskCreated={handleTaskCreated}
         />
       )}
-    </>
+    </div>
   );
 }

@@ -62,3 +62,8 @@ Thumbs.db
 # Project specific
 test_us1_manual.py
 test_us2_manual.py
+
+*.db
+
+*.db
+!.env.example

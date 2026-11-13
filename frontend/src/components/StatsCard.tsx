@@ -1,21 +1,22 @@
 interface StatsCardProps {
   label: string;
   value: number;
-  bgColor?: string;
-  textColor?: string;
+  icon?: React.ReactNode;
 }
 
-export default function StatsCard({
-  label,
-  value,
-  bgColor = 'bg-white',
-  textColor = 'text-gray-900'
-}: StatsCardProps) {
+export default function StatsCard({ label, value, icon }: StatsCardProps) {
   return (
-    <div className={`${bgColor} rounded-xl border border-gray-200 p-6 shadow-sm hover:shadow-md transition-shadow`}>
-      <div className="flex flex-col">
-        <span className={`text-3xl font-bold ${textColor}`}>{value}</span>
-        <span className="text-sm text-gray-500 mt-1">{label}</span>
+    <div className="rounded-2xl border border-[var(--border)] bg-[var(--card)] p-5 shadow-sm transition hover:shadow-md">
+      <div className="flex items-center justify-between">
+        <div>
+          <p className="text-sm text-[var(--muted)]">{label}</p>
+          <p className="mt-1 text-2xl font-semibold tracking-tight">{value}</p>
+        </div>
+        {icon && (
+          <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-indigo-50 text-indigo-600 dark:bg-indigo-500/20 dark:text-indigo-300">
+            {icon}
+          </div>
+        )}
       </div>
     </div>
   );

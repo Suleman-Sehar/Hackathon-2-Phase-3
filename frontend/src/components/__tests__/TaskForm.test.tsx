@@ -1,4 +1,4 @@
-import { render, screen, fireEvent, waitFor } from '@testing-library/react'
+import { render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import TaskForm from '../TaskForm'
 import { toast } from 'react-hot-toast'
@@ -174,7 +174,7 @@ describe('TaskForm', () => {
 
   it('shows loading state while creating task', async () => {
     const user = userEvent.setup()
-    let resolvePromise: (value: any) => void
+    let resolvePromise: (value: unknown) => void
 
     const fetchPromise = new Promise((resolve) => {
       resolvePromise = resolve
@@ -214,7 +214,7 @@ describe('TaskForm', () => {
 
   it('disables submit button when loading', async () => {
     const user = userEvent.setup()
-    let resolvePromise: (value: any) => void
+    let resolvePromise: (value: unknown) => void
 
     const fetchPromise = new Promise((resolve) => {
       resolvePromise = resolve

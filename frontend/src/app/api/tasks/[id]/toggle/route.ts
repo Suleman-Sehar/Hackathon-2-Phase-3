@@ -8,10 +8,10 @@ export async function PATCH(
   context: { params: Promise<{ id: string }> }
 ) {
   try {
+    void request;
     const params = await context.params;
     const taskId = params.id;
 
-    // Get the auth token from the cookie
     const cookieStore = await cookies();
     const token = cookieStore.get('auth-token')?.value;
 
@@ -22,7 +22,6 @@ export async function PATCH(
       );
     }
 
-    // Forward the request to the backend with the Authorization header
     const backendResponse = await fetch(`${BACKEND_URL}/api/tasks/${taskId}/toggle`, {
       method: 'PATCH',
       headers: {
@@ -45,7 +44,7 @@ export async function PATCH(
   } catch (error) {
     console.error('Error toggling task:', error);
     return NextResponse.json(
-      { detail: error instanceof Error ? error.message : 'An error occurred while toggling task' },
+      { detail: 'An error occurred while toggling task' },
       { status: 500 }
     );
   }

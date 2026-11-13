@@ -14,6 +14,7 @@ import logging
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlmodel.ext.asyncio.session import AsyncSession
 
+from src.auth.jwt import get_current_user
 from src.database import get_session
 from src.schemas.chat import ChatRequest, ChatResponse, ToolCall, ErrorResponse
 from src.dependencies import get_validated_user
@@ -73,6 +74,28 @@ def agent_to_chat_response(
 @router.post(
     "/chat",
     response_model=ChatResponse,
+    include_in_schema=False,
+    responses={
+        200: {"model": ChatResponse, "description": "Successful response"},
+        400: {"model": ErrorResponse, "description": "Invalid request"},
+        401: {"model": ErrorResponse, "description": "User not found"},
+        403: {"model": ErrorResponse, "description": "Access denied"},
+        422: {"model": ErrorResponse, "description": "Validation error"},
+        429: {"model": ErrorResponse, "description": "Rate limited"},
+        500: {"model": ErrorResponse, "description": "Internal error"},
+        503: {"model": ErrorResponse, "description": "Service unavailable"},
+    },
+    summary="Send a chat message",
+    description="""
+    Process a user message through the Gemini AI agent.
+
+    Creates or continues a conversation, executes any tool calls,
+    and returns the AI's natural language response.
+    """,
+)
+@router.post(
+    "/chat/",
+    response_model=ChatResponse,
     responses={
         200: {"model": ChatResponse, "description": "Successful response"},
         400: {"model": ErrorResponse, "description": "Invalid request"},
@@ -96,6 +119,7 @@ async def send_chat_message(
     request: ChatRequest,
     session: AsyncSession = Depends(get_session),
     validated_user: str = Depends(get_validated_user),
+    current_user: str = Depends(get_current_user),
 ) -> ChatResponse:
     """
     Process a chat message and return AI response.
@@ -105,6 +129,7 @@ async def send_chat_message(
         request: ChatRequest with message and optional conversation_id
         session: Database session
         validated_user: User ID validated by dependency
+        current_user: Authenticated user ID from JWT
 
     Returns:
         ChatResponse with conversation_id, response text, and tool_calls
@@ -112,6 +137,15 @@ async def send_chat_message(
     Raises:
         HTTPException: For various error conditions (see responses above)
     """
+    if current_user != user_id:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail={
+                "error": "forbidden",
+                "message": "Access denied to this resource",
+                "details": {"resource": "chat", "id": user_id},
+            },
+        )
     config = get_config()
 
     logger.info(

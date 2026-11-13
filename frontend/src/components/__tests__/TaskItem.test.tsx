@@ -1,7 +1,6 @@
-import { render, screen, fireEvent, waitFor } from '@testing-library/react'
+import { render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import TaskItem from '../TaskItem'
-import { toast } from 'react-hot-toast'
 
 // Mock toast
 jest.mock('react-hot-toast')

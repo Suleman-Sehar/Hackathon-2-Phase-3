@@ -6,7 +6,7 @@ import asyncio
 import sys
 from httpx import AsyncClient
 import jwt
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 
 # Base URL for the API
 BASE_URL = "http://localhost:8000"
@@ -30,12 +30,12 @@ async def test_auth_and_tasks():
         secret = os.getenv("BETTER_AUTH_SECRET", "ywcrxx0dDGovAcKd69vHcj9dw5zxrNNxVH-gq0Rwols")
 
         # Create a JWT token with user_id
-        test_user_id = f"user_test_{int(datetime.utcnow().timestamp())}"
+        test_user_id = f"user_test_{int(datetime.now(timezone.utc).timestamp())}"
         token_payload = {
             "sub": test_user_id,
             "email": TEST_USER["email"],
-            "exp": datetime.utcnow() + timedelta(days=7),
-            "iat": datetime.utcnow().timestamp()
+            "exp": datetime.now(timezone.utc) + timedelta(days=7),
+            "iat": datetime.now(timezone.utc).timestamp()
         }
         token = jwt.encode(token_payload, secret, algorithm="HS256")
         print(f"✓ Token created for user: {test_user_id}")

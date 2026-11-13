@@ -26,8 +26,7 @@ class Conversation(SQLModel, table=True):
         }
     )
 
-    # Relationship to messages - disabled for async compatibility
-    # messages: List["Message"] = Relationship(
-    #     back_populates="conversation",
-    #     sa_relationship_kwargs={"cascade": "all, delete-orphan"}
-    # )
+    messages: List["Message"] = Relationship(
+        back_populates="conversation",
+        sa_relationship_kwargs={"cascade": "all, delete-orphan"}
+    )

@@ -1,8 +1,9 @@
 'use client';
 
-import { useState, useEffect, useRef, useCallback } from 'react';
+import { useEffect, useRef, useState, useCallback } from 'react';
 import { useRouter } from 'next/navigation';
 import toast from 'react-hot-toast';
+import { Bot, Sparkles } from 'lucide-react';
 import { Message, ChatWindowProps } from '@/types/chat';
 import { sendChatMessage } from '@/lib/api';
 import { getConversationId, setConversationId } from '@/lib/chat-storage';
@@ -10,32 +11,25 @@ import ChatMessage from './ChatMessage';
 import ChatInput from './ChatInput';
 import ChatLoading from './ChatLoading';
 
-/**
- * ChatWindow Component
- *
- * Main chat container that manages conversation state, API calls,
- * and renders the message list with input.
- */
+const SUGGESTIONS = [
+  'Add a task to buy groceries',
+  'Show my tasks',
+  'Mark a task as done',
+];
+
 export default function ChatWindow({ className = '' }: ChatWindowProps) {
   const router = useRouter();
   const messagesEndRef = useRef<HTMLDivElement>(null);
-
-  // State
   const [messages, setMessages] = useState<Message[]>([]);
   const [conversationId, setConversationIdState] = useState<number | null>(null);
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [pendingMessageId, setPendingMessageId] = useState<string | null>(null);
 
-  // Load conversation ID from localStorage on mount
   useEffect(() => {
     const storedId = getConversationId();
-    if (storedId) {
-      setConversationIdState(storedId);
-    }
+    if (storedId) setConversationIdState(storedId);
   }, []);
 
-  // Auto-scroll to latest message
   const scrollToBottom = useCallback(() => {
     messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
   }, []);
@@ -44,18 +38,11 @@ export default function ChatWindow({ className = '' }: ChatWindowProps) {
     scrollToBottom();
   }, [messages, isLoading, scrollToBottom]);
 
-  // Generate unique message ID
-  const generateMessageId = () => {
-    return `msg_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`;
-  };
+  const generateMessageId = () => `msg_${Date.now()}_${Math.random().toString(36).slice(2, 9)}`;
 
-  // Send message handler
   const handleSendMessage = useCallback(
     async (content: string) => {
-      // Clear any previous error
       setError(null);
-
-      // Create optimistic user message
       const userMessageId = generateMessageId();
       const userMessage: Message = {
         id: userMessageId,
@@ -65,47 +52,32 @@ export default function ChatWindow({ className = '' }: ChatWindowProps) {
         pending: true,
       };
 
-      // Add user message to state
       setMessages((prev) => [...prev, userMessage]);
-      setPendingMessageId(userMessageId);
       setIsLoading(true);
 
       try {
         const result = await sendChatMessage(content, conversationId);
 
         if (result.error) {
-          // Handle specific error types
           if (result.error === 'Unauthorized') {
             toast.error('Session expired. Please sign in again.');
             router.push('/signin');
             return;
           }
-
-          // Handle rate limit
-          if (result.error.includes('Rate') || result.error.includes('rate')) {
-            setError('Rate limit reached. Please wait a moment before sending another message.');
-            toast.error('Rate limit reached. Please wait before trying again.');
-          } else {
-            setError(result.error);
-            toast.error(result.error);
-          }
-
-          // Mark user message as failed
+          const friendly =
+            result.error.toLowerCase().includes('rate') || result.error.toLowerCase().includes('busy')
+              ? 'The AI assistant is busy right now. Please try again in a moment.'
+              : result.error;
+          setError(friendly);
+          toast.error(friendly);
           setMessages((prev) =>
-            prev.map((msg) =>
-              msg.id === userMessageId ? { ...msg, pending: false, error: result.error } : msg
-            )
+            prev.map((msg) => (msg.id === userMessageId ? { ...msg, pending: false, error: friendly } : msg))
           );
           return;
         }
 
         if (result.data) {
-          // Mark user message as sent
-          setMessages((prev) =>
-            prev.map((msg) => (msg.id === userMessageId ? { ...msg, pending: false } : msg))
-          );
-
-          // Add assistant response
+          setMessages((prev) => prev.map((msg) => (msg.id === userMessageId ? { ...msg, pending: false } : msg)));
           const assistantMessage: Message = {
             id: generateMessageId(),
             role: 'assistant',
@@ -113,43 +85,31 @@ export default function ChatWindow({ className = '' }: ChatWindowProps) {
             timestamp: new Date(),
             toolCalls: result.data.tool_calls || undefined,
           };
-
           setMessages((prev) => [...prev, assistantMessage]);
-
-          // Store conversation ID
           if (result.data.conversation_id) {
             setConversationIdState(result.data.conversation_id);
             setConversationId(result.data.conversation_id);
           }
         }
-      } catch (err) {
-        console.error('Chat error:', err);
-        const errorMessage = 'Connection error. Please check your network and try again.';
+      } catch {
+        const errorMessage = 'Unable to reach the assistant. Please check your connection and try again.';
         setError(errorMessage);
         toast.error(errorMessage);
-
-        // Mark user message as failed
         setMessages((prev) =>
-          prev.map((msg) =>
-            msg.id === userMessageId ? { ...msg, pending: false, error: errorMessage } : msg
-          )
+          prev.map((msg) => (msg.id === userMessageId ? { ...msg, pending: false, error: errorMessage } : msg))
         );
       } finally {
         setIsLoading(false);
-        setPendingMessageId(null);
       }
     },
     [conversationId, router]
   );
 
-  // Retry failed message
   const handleRetry = useCallback(
     (messageId: string) => {
       const failedMessage = messages.find((msg) => msg.id === messageId);
       if (failedMessage) {
-        // Remove failed message
         setMessages((prev) => prev.filter((msg) => msg.id !== messageId));
-        // Resend
         handleSendMessage(failedMessage.content);
       }
     },
@@ -157,56 +117,42 @@ export default function ChatWindow({ className = '' }: ChatWindowProps) {
   );
 
   return (
-    <div className={`flex flex-col h-full bg-white ${className}`}>
-      {/* Header */}
-      <div className="flex-shrink-0 border-b border-gray-200 px-6 py-4">
-        <div className="flex items-center space-x-3">
-          <div className="w-10 h-10 rounded-full bg-teal-500 flex items-center justify-center">
-            <svg className="w-6 h-6 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-              <path
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                strokeWidth={2}
-                d="M8 10h.01M12 10h.01M16 10h.01M9 16H5a2 2 0 01-2-2V6a2 2 0 012-2h14a2 2 0 012 2v8a2 2 0 01-2 2h-5l-5 5v-5z"
-              />
-            </svg>
-          </div>
-          <div>
-            <h2 className="text-lg font-semibold text-gray-900">TaskBot</h2>
-            <p className="text-sm text-gray-500">Your AI task assistant</p>
-          </div>
+    <div className={`flex h-full flex-col bg-[var(--card)] ${className}`}>
+      <div className="flex items-center gap-3 border-b border-[var(--border)] px-5 py-4">
+        <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-indigo-600 text-white shadow-sm">
+          <Bot className="h-5 w-5" />
+        </div>
+        <div>
+          <h2 className="text-base font-semibold">TaskBot</h2>
+          <p className="text-xs text-[var(--muted)]">AI task assistant</p>
         </div>
       </div>
 
-      {/* Messages area */}
-      <div className="flex-1 overflow-y-auto px-6 py-4 space-y-4">
-        {/* Empty state / welcome message */}
+      <div className="flex-1 space-y-4 overflow-y-auto px-4 py-4 sm:px-6">
         {messages.length === 0 && !isLoading && (
-          <div className="flex flex-col items-center justify-center h-full text-center">
-            <div className="w-16 h-16 rounded-full bg-teal-100 flex items-center justify-center mb-4">
-              <svg
-                className="w-8 h-8 text-teal-600"
-                fill="none"
-                stroke="currentColor"
-                viewBox="0 0 24 24"
-              >
-                <path
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  strokeWidth={2}
-                  d="M8 12h.01M12 12h.01M16 12h.01M21 12c0 4.418-4.03 8-9 8a9.863 9.863 0 01-4.255-.949L3 20l1.395-3.72C3.512 15.042 3 13.574 3 12c0-4.418 4.03-8 9-8s9 3.582 9 8z"
-                />
-              </svg>
+          <div className="flex h-full flex-col items-center justify-center px-4 text-center">
+            <div className="mb-4 flex h-14 w-14 items-center justify-center rounded-2xl bg-indigo-50 text-indigo-600 dark:bg-indigo-500/20 dark:text-indigo-300">
+              <Sparkles className="h-7 w-7" />
             </div>
-            <h3 className="text-lg font-medium text-gray-900 mb-2">Welcome to TaskBot!</h3>
-            <p className="text-gray-500 max-w-sm">
-              I can help you manage your tasks. Try saying &quot;Add a task to buy groceries&quot; or
-              &quot;Show me my tasks&quot;.
+            <h3 className="text-lg font-semibold">How can I help?</h3>
+            <p className="mt-1 max-w-sm text-sm text-[var(--muted)]">
+              Manage your tasks with natural language. Try a suggestion below.
             </p>
+            <div className="mt-5 flex flex-wrap justify-center gap-2">
+              {SUGGESTIONS.map((s) => (
+                <button
+                  key={s}
+                  type="button"
+                  onClick={() => handleSendMessage(s)}
+                  className="rounded-full border border-[var(--border)] bg-[var(--background)] px-3 py-1.5 text-sm text-[var(--foreground)] transition hover:border-indigo-300 hover:bg-indigo-50 hover:text-indigo-700 focus:outline-none focus:ring-2 focus:ring-indigo-500 dark:hover:bg-indigo-500/10 dark:hover:text-indigo-300"
+                >
+                  {s}
+                </button>
+              ))}
+            </div>
           </div>
         )}
 
-        {/* Message list */}
         {messages.map((message) => (
           <ChatMessage
             key={message.id}
@@ -215,48 +161,28 @@ export default function ChatWindow({ className = '' }: ChatWindowProps) {
             timestamp={message.timestamp}
             pending={message.pending}
             error={message.error}
-            onRetry={message.error ? () => handleRetry(message.id!) : undefined}
+            onRetry={message.error && message.id ? () => handleRetry(message.id!) : undefined}
           />
         ))}
 
-        {/* Loading indicator */}
-        {isLoading && !pendingMessageId && <ChatLoading />}
-
-        {/* Scroll anchor */}
+        {isLoading && <ChatLoading />}
         <div ref={messagesEndRef} />
       </div>
 
-      {/* Global error banner */}
       {error && !messages.some((m) => m.error) && (
-        <div className="flex-shrink-0 bg-red-50 border-t border-red-200 px-6 py-3">
-          <div className="flex items-center text-red-800">
-            <svg className="w-5 h-5 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-              <path
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                strokeWidth={2}
-                d="M12 8v4m0 4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"
-              />
-            </svg>
-            <span className="flex-1">{error}</span>
-            <button
-              onClick={() => setError(null)}
-              className="ml-4 text-red-600 hover:text-red-800 focus:outline-none"
-            >
-              <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  strokeWidth={2}
-                  d="M6 18L18 6M6 6l12 12"
-                />
-              </svg>
-            </button>
-          </div>
+        <div className="mx-4 mb-2 flex items-center gap-2 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700 dark:border-red-900/50 dark:bg-red-950/40 dark:text-red-300" role="alert">
+          <span className="flex-1">{error}</span>
+          <button
+            type="button"
+            onClick={() => setError(null)}
+            className="rounded px-2 py-1 font-medium hover:bg-red-100 focus:outline-none focus:ring-2 focus:ring-red-500 dark:hover:bg-red-900/40"
+            aria-label="Dismiss error"
+          >
+            Dismiss
+          </button>
         </div>
       )}
 
-      {/* Input area */}
       <ChatInput onSend={handleSendMessage} disabled={isLoading} loading={isLoading} />
     </div>
   );

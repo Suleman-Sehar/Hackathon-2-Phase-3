@@ -3,21 +3,12 @@
 import Header from '@/components/Header';
 import ChatWindow from '@/components/chat/ChatWindow';
 
-/**
- * Chat Page
- *
- * Full-page chat interface for interacting with TaskBot AI assistant.
- * Protected route - requires authentication.
- */
 export default function ChatPage() {
   return (
-    <div className="min-h-screen bg-gray-50 flex flex-col">
-      {/* Header */}
+    <div className="flex min-h-screen flex-col bg-[var(--background)]">
       <Header />
-
-      {/* Chat Container */}
-      <main className="flex-1 flex flex-col max-w-4xl w-full mx-auto">
-        <div className="flex-1 flex flex-col bg-white shadow-sm border-x border-gray-200">
+      <main className="mx-auto flex w-full max-w-4xl flex-1 flex-col px-4 py-6 sm:px-6">
+        <div className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-2xl border border-[var(--border)] bg-[var(--card)] shadow-sm">
           <ChatWindow className="flex-1" />
         </div>
       </main>

@@ -20,8 +20,8 @@ class TestTaskPersistence:
         """T017: Verify updated_at changes when record is modified."""
         # Create a user first (required for FK)
         user = User(
-            id="test_user_123",
-            email="test@example.com",
+            id="test_user_db_123",
+            email="db-test@example.com",
             password_hash="hash"
         )
         db_session.add(user)
@@ -29,7 +29,7 @@ class TestTaskPersistence:
 
         # Create a task
         task = Task(
-            user_id="test_user_123",
+            user_id="test_user_db_123",
             title="Original title"
         )
         db_session.add(task)

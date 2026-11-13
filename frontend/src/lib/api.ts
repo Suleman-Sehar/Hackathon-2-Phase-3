@@ -1,5 +1,27 @@
 'use client';
 
+export interface Task {
+  id: number;
+  title: string;
+  description: string | null;
+  completed: boolean;
+  priority?: string | null;
+  category?: string | null;
+  due_date?: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface ChatMessageResponse {
+  conversation_id: number;
+  response: string;
+  tool_calls: Array<{
+    name: string;
+    arguments: Record<string, unknown>;
+    result: Record<string, unknown>;
+  }> | null;
+}
+
 interface ApiResponse<T> {
   data?: T;
   error?: string;
@@ -43,8 +65,8 @@ export async function authenticatedFetch<T>(
 /**
  * Fetch all tasks from Next.js API route
  */
-export async function fetchTasks(): Promise<ApiResponse<any[]>> {
-  return authenticatedFetch('/api/tasks');
+export async function fetchTasks(): Promise<ApiResponse<Task[]>> {
+  return authenticatedFetch<Task[]>('/api/tasks');
 }
 
 /**
@@ -56,8 +78,8 @@ export async function createTask(taskData: {
   priority?: string;
   category?: string | null;
   due_date?: string | null;
-}): Promise<ApiResponse<any>> {
-  return authenticatedFetch('/api/tasks', {
+}): Promise<ApiResponse<Task>> {
+  return authenticatedFetch<Task>('/api/tasks', {
     method: 'POST',
     body: JSON.stringify(taskData),
   });
@@ -75,8 +97,8 @@ export async function updateTask(
     category?: string | null;
     due_date?: string | null;
   }
-): Promise<ApiResponse<any>> {
-  return authenticatedFetch(`/api/tasks/${id}`, {
+): Promise<ApiResponse<Task>> {
+  return authenticatedFetch<Task>(`/api/tasks/${id}`, {
     method: 'PUT',
     body: JSON.stringify(taskData),
   });
@@ -85,8 +107,8 @@ export async function updateTask(
 /**
  * Delete a task via Next.js API route
  */
-export async function deleteTask(id: number): Promise<ApiResponse<any>> {
-  return authenticatedFetch(`/api/tasks/${id}`, {
+export async function deleteTask(id: number): Promise<ApiResponse<unknown>> {
+  return authenticatedFetch<unknown>(`/api/tasks/${id}`, {
     method: 'DELETE',
   });
 }
@@ -94,8 +116,8 @@ export async function deleteTask(id: number): Promise<ApiResponse<any>> {
 /**
  * Toggle task completion status via Next.js API route
  */
-export async function toggleTaskCompletion(id: number): Promise<ApiResponse<any>> {
-  return authenticatedFetch(`/api/tasks/${id}`, {
+export async function toggleTaskCompletion(id: number): Promise<ApiResponse<Task>> {
+  return authenticatedFetch<Task>(`/api/tasks/${id}`, {
     method: 'PATCH',
   });
 }
@@ -106,16 +128,8 @@ export async function toggleTaskCompletion(id: number): Promise<ApiResponse<any>
 export async function sendChatMessage(
   message: string,
   conversationId: number | null
-): Promise<ApiResponse<{
-  conversation_id: number;
-  response: string;
-  tool_calls: Array<{
-    name: string;
-    arguments: Record<string, unknown>;
-    result: Record<string, unknown>;
-  }> | null;
-}>> {
-  return authenticatedFetch('/api/chat', {
+): Promise<ApiResponse<ChatMessageResponse>> {
+  return authenticatedFetch<ChatMessageResponse>('/api/chat', {
     method: 'POST',
     body: JSON.stringify({
       message,

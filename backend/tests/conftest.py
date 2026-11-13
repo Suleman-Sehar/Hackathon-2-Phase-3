@@ -1,7 +1,6 @@
 """
 Pytest configuration and shared fixtures for testing.
 """
-import asyncio
 import pytest
 import os
 from typing import AsyncGenerator
@@ -10,7 +9,7 @@ from sqlmodel import SQLModel
 from sqlalchemy.ext.asyncio import create_async_engine, AsyncSession
 from sqlalchemy.orm import sessionmaker
 import jwt
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 
 # Set test environment
 os.environ["DATABASE_URL"] = "sqlite+aiosqlite:///:memory:"
@@ -18,6 +17,7 @@ os.environ["BETTER_AUTH_SECRET"] = "test-secret-key-for-testing-only"
 
 from main import app
 from src.database import get_session
+from src.models.task import User
 
 # Test database setup
 TEST_DATABASE_URL = "sqlite+aiosqlite:///:memory:"
@@ -26,14 +26,6 @@ test_engine = create_async_engine(TEST_DATABASE_URL, echo=False)
 async_session = sessionmaker(
     test_engine, class_=AsyncSession, expire_on_commit=False
 )
-
-
-@pytest.fixture(scope="session")
-def event_loop():
-    """Create an instance of the default event loop for the test session."""
-    loop = asyncio.get_event_loop_policy().new_event_loop()
-    yield loop
-    loop.close()
 
 
 @pytest.fixture(scope="function")
@@ -45,6 +37,21 @@ async def db_session() -> AsyncGenerator[AsyncSession, None]:
 
     # Create session
     async with async_session() as session:
+        session.add_all(
+            [
+                User(
+                    id="test_user_123",
+                    email="test@example.com",
+                    password_hash="test-hash",
+                ),
+                User(
+                    id="test_user_456",
+                    email="test2@example.com",
+                    password_hash="test-hash",
+                ),
+            ]
+        )
+        await session.commit()
         yield session
 
     # Drop tables after test
@@ -77,8 +84,8 @@ def test_user_token() -> str:
     payload = {
         "sub": "test_user_123",
         "email": "test@example.com",
-        "exp": datetime.utcnow() + timedelta(days=1),
-        "iat": datetime.utcnow().timestamp()
+        "exp": datetime.now(timezone.utc) + timedelta(days=1),
+        "iat": datetime.now(timezone.utc).timestamp()
     }
     return jwt.encode(payload, secret, algorithm="HS256")
 
@@ -90,8 +97,8 @@ def test_user_token_2() -> str:
     payload = {
         "sub": "test_user_456",
         "email": "test2@example.com",
-        "exp": datetime.utcnow() + timedelta(days=1),
-        "iat": datetime.utcnow().timestamp()
+        "exp": datetime.now(timezone.utc) + timedelta(days=1),
+        "iat": datetime.now(timezone.utc).timestamp()
     }
     return jwt.encode(payload, secret, algorithm="HS256")
 
@@ -103,8 +110,8 @@ def expired_token() -> str:
     payload = {
         "sub": "test_user_123",
         "email": "test@example.com",
-        "exp": datetime.utcnow() - timedelta(days=1),  # Expired
-        "iat": datetime.utcnow().timestamp()
+        "exp": datetime.now(timezone.utc) - timedelta(days=1),  # Expired
+        "iat": datetime.now(timezone.utc).timestamp()
     }
     return jwt.encode(payload, secret, algorithm="HS256")
 

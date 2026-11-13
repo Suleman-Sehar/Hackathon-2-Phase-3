@@ -4,7 +4,7 @@ Unit tests for JWT authentication and validation.
 import pytest
 import jwt
 import os
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 from fastapi import HTTPException
 from src.auth.jwt import get_current_user
 from fastapi.security import HTTPAuthorizationCredentials
@@ -47,7 +47,7 @@ class TestJWTValidation:
         wrong_secret = "wrong-secret-key"
         payload = {
             "sub": "user123",
-            "exp": datetime.utcnow() + timedelta(days=1)
+            "exp": datetime.now(timezone.utc) + timedelta(days=1)
         }
         token = jwt.encode(payload, wrong_secret, algorithm="HS256")
 
@@ -64,7 +64,7 @@ class TestJWTValidation:
         secret = os.getenv("BETTER_AUTH_SECRET")
         payload = {
             "email": "test@example.com",  # No 'sub' claim
-            "exp": datetime.utcnow() + timedelta(days=1)
+            "exp": datetime.now(timezone.utc) + timedelta(days=1)
         }
         token = jwt.encode(payload, secret, algorithm="HS256")
 
@@ -82,7 +82,7 @@ class TestJWTValidation:
         payload = {
             "id": "user789",  # Using 'id' instead of 'sub'
             "email": "test@example.com",
-            "exp": datetime.utcnow() + timedelta(days=1)
+            "exp": datetime.now(timezone.utc) + timedelta(days=1)
         }
         token = jwt.encode(payload, secret, algorithm="HS256")
 
@@ -131,7 +131,7 @@ class TestJWTSecurity:
         secret = os.getenv("BETTER_AUTH_SECRET")
         payload = {
             "sub": "user123",
-            "exp": datetime.utcnow() + timedelta(days=1)
+            "exp": datetime.now(timezone.utc) + timedelta(days=1)
         }
         # Try to use different algorithm
         token = jwt.encode(payload, secret, algorithm="HS256")  # Valid

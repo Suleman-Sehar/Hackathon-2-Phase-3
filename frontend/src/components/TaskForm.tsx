@@ -44,7 +44,7 @@ export default function TaskForm() {
       } else {
         toast.error(response.error || 'Failed to create task');
       }
-    } catch (err) {
+    } catch {
       toast.error('An error occurred while creating the task');
     } finally {
       setLoading(false);

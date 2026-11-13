@@ -41,8 +41,8 @@ Before starting, ensure you have:
 ### 1. Clone the repository
 
 ```bash
-git clone https://github.com/your-username/todo-fullstack.git
-cd todo-fullstack
+git clone https://github.com/Suleman-Sehar/todo-ai-chatbot.git
+cd Hackathon-2-The-Evolution-of-Todo-App
 ```
 
 ### 2. Set up backend (Python/FastAPI)
@@ -121,7 +121,7 @@ After setup, verify the application is running:
 ## Project Structure
 
 ```
-todo-fullstack/
+Hackathon-2-The-Evolution-of-Todo-App/
 ├── console/              # Phase I: In-memory console app (TypeScript/Bun)
 │   ├── src/             # Console app source
 │   └── package.json     # Console dependencies
@@ -376,8 +376,3 @@ Built with:
 - **Database**: PostgreSQL (Neon serverless)
 - **AI**: Google Gemini API
 - **Development**: Following Spec-Driven Development methodology
-"# todo-fullstack-chatbot" 
-"# Hackathon-2-The-Evolution-of-Todo" 
-"# Hackathon-2-The-Evolution-of-Todo" 
-"# Hackathon-2-The-Evolution-of-Todo-App" 
-"# Hackathon-2-The-Evolution-of-Todo-App" 

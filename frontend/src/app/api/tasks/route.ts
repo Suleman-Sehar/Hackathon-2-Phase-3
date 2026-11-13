@@ -3,7 +3,7 @@ import { cookies } from 'next/headers';
 
 const BACKEND_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000';
 
-export async function GET(request: NextRequest) {
+export async function GET() {
   try {
     // Get the auth token from the cookie
     const cookieStore = await cookies();
@@ -57,7 +57,7 @@ export async function POST(request: NextRequest) {
     }
 
     const body = await request.json();
-    const { title, description } = body;
+    const { title, description, priority, category, due_date } = body;
 
     // Validate input
     if (!title || title.trim().length === 0) {
@@ -74,7 +74,7 @@ export async function POST(request: NextRequest) {
         'Authorization': `Bearer ${token}`,
         'Content-Type': 'application/json',
       },
-      body: JSON.stringify({ title, description }),
+      body: JSON.stringify({ title, description, priority, category, due_date }),
     });
 
     if (backendResponse.ok) {
