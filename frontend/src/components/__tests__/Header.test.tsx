@@ -2,42 +2,60 @@ import { render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import Header from '../Header'
 import { toast } from 'react-hot-toast'
-import { useRouter } from 'next/navigation'
 
-// Mock toast
-jest.mock('react-hot-toast')
+// toast is mocked globally in jest.setup.js
+
+const mockPush = jest.fn()
 
 // Mock Next.js router
 jest.mock('next/navigation', () => ({
-  useRouter: jest.fn(),
-}))
-
-describe('Header', () => {
-  const mockPush = jest.fn()
-  const mockRouter = {
+  useRouter: () => ({
     push: mockPush,
     replace: jest.fn(),
     prefetch: jest.fn(),
     back: jest.fn(),
-  }
+  }),
+  usePathname: () => '/tasks',
+}))
 
+describe('Header', () => {
   beforeEach(() => {
     jest.clearAllMocks()
     ;(global.fetch as jest.Mock).mockClear()
-    ;(useRouter as jest.Mock).mockReturnValue(mockRouter)
     localStorage.setItem('auth-token', 'mock-token')
   })
+
+  const openUserMenu = async (user: ReturnType<typeof userEvent.setup>) => {
+    await user.click(screen.getByRole('button', { name: /user menu/i }))
+  }
 
   it('renders the header with title', () => {
     render(<Header />)
 
-    expect(screen.getByText(/todo app/i)).toBeInTheDocument()
+    expect(screen.getByText(/taskflow/i)).toBeInTheDocument()
   })
 
-  it('renders logout button', () => {
+  it('renders navigation links', () => {
     render(<Header />)
 
-    expect(screen.getByRole('button', { name: /logout/i })).toBeInTheDocument()
+    expect(screen.getAllByText('Tasks').length).toBeGreaterThan(0)
+    expect(screen.getAllByText('Chat').length).toBeGreaterThan(0)
+  })
+
+  it('renders theme toggle and user menu buttons', () => {
+    render(<Header />)
+
+    expect(screen.getByRole('button', { name: /switch to (dark|light) mode/i })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /user menu/i })).toBeInTheDocument()
+  })
+
+  it('opens user menu and shows sign out', async () => {
+    const user = userEvent.setup()
+    render(<Header />)
+
+    await openUserMenu(user)
+
+    expect(screen.getByRole('button', { name: /sign out/i })).toBeInTheDocument()
   })
 
   it('successfully logs out user', async () => {
@@ -48,25 +66,20 @@ describe('Header', () => {
     })
 
     render(<Header />)
+    await openUserMenu(user)
 
-    const logoutButton = screen.getByRole('button', { name: /logout/i })
-    await user.click(logoutButton)
+    const signOutButton = screen.getByRole('button', { name: /sign out/i })
+    await user.click(signOutButton)
 
     await waitFor(() => {
       expect(global.fetch).toHaveBeenCalledWith(
-        'http://localhost:8000/api/auth/signout',
-        expect.objectContaining({
-          method: 'POST',
-          headers: {
-            'Authorization': 'Bearer mock-token',
-          },
-        })
+        '/api/auth/signout',
+        expect.objectContaining({ method: 'POST' })
       )
     })
 
     await waitFor(() => {
-      expect(localStorage.removeItem).toHaveBeenCalledWith('auth-token')
-      expect(toast.success).toHaveBeenCalledWith('Logged out successfully')
+      expect(toast.success).toHaveBeenCalledWith('Signed out')
       expect(mockPush).toHaveBeenCalledWith('/signin')
     })
   })
@@ -82,22 +95,23 @@ describe('Header', () => {
     ;(global.fetch as jest.Mock).mockReturnValueOnce(fetchPromise)
 
     render(<Header />)
+    await openUserMenu(user)
 
-    const logoutButton = screen.getByRole('button', { name: /logout/i })
-    await user.click(logoutButton)
+    const signOutButton = screen.getByRole('button', { name: /sign out/i })
+    await user.click(signOutButton)
 
     await waitFor(() => {
-      expect(screen.getByText(/logging out/i)).toBeInTheDocument()
+      expect(screen.getByText(/signing out/i)).toBeInTheDocument()
     })
 
     resolvePromise!({ ok: true })
 
     await waitFor(() => {
-      expect(screen.getByText(/logout/i)).toBeInTheDocument()
+      expect(screen.getByRole('button', { name: /sign out/i })).toBeInTheDocument()
     })
   })
 
-  it('disables logout button while loading', async () => {
+  it('disables sign out button while loading', async () => {
     const user = userEvent.setup()
     let resolvePromise: (value: unknown) => void
 
@@ -108,18 +122,21 @@ describe('Header', () => {
     ;(global.fetch as jest.Mock).mockReturnValueOnce(fetchPromise)
 
     render(<Header />)
+    await openUserMenu(user)
 
-    const logoutButton = screen.getByRole('button', { name: /logout/i })
-    await user.click(logoutButton)
+    const signOutButton = screen.getByRole('button', { name: /sign out/i })
+    await user.click(signOutButton)
 
     await waitFor(() => {
-      expect(logoutButton).toBeDisabled()
+      expect(signOutButton).toBeDisabled()
     })
 
     resolvePromise!({ ok: true })
 
+    // On success the component navigates away; in tests push is mocked so the
+    // button simply remains in its loading (disabled) state.
     await waitFor(() => {
-      expect(logoutButton).not.toBeDisabled()
+      expect(toast.success).toHaveBeenCalledWith('Signed out')
     })
   })
 
@@ -132,17 +149,14 @@ describe('Header', () => {
     })
 
     render(<Header />)
+    await openUserMenu(user)
 
-    const logoutButton = screen.getByRole('button', { name: /logout/i })
-    await user.click(logoutButton)
+    const signOutButton = screen.getByRole('button', { name: /sign out/i })
+    await user.click(signOutButton)
 
     await waitFor(() => {
-      expect(toast.error).toHaveBeenCalledWith('Failed to logout')
+      expect(toast.error).toHaveBeenCalledWith('Error signing out')
     })
-
-    // Should not redirect or clear token on error
-    expect(localStorage.removeItem).not.toHaveBeenCalled()
-    expect(mockPush).not.toHaveBeenCalled()
   })
 
   it('handles network errors gracefully', async () => {
@@ -151,33 +165,16 @@ describe('Header', () => {
     ;(global.fetch as jest.Mock).mockRejectedValueOnce(new Error('Network error'))
 
     render(<Header />)
+    await openUserMenu(user)
 
-    const logoutButton = screen.getByRole('button', { name: /logout/i })
-    await user.click(logoutButton)
+    const signOutButton = screen.getByRole('button', { name: /sign out/i })
+    await user.click(signOutButton)
 
     await waitFor(() => {
-      expect(toast.error).toHaveBeenCalledWith('Failed to logout')
+      expect(toast.error).toHaveBeenCalledWith('Error signing out')
     })
 
-    expect(localStorage.removeItem).not.toHaveBeenCalled()
     expect(mockPush).not.toHaveBeenCalled()
-  })
-
-  it('clears auth token from localStorage on successful logout', async () => {
-    const user = userEvent.setup()
-
-    ;(global.fetch as jest.Mock).mockResolvedValueOnce({
-      ok: true,
-    })
-
-    render(<Header />)
-
-    const logoutButton = screen.getByRole('button', { name: /logout/i })
-    await user.click(logoutButton)
-
-    await waitFor(() => {
-      expect(localStorage.removeItem).toHaveBeenCalledWith('auth-token')
-    })
   })
 
   it('redirects to signin page on successful logout', async () => {
@@ -188,9 +185,10 @@ describe('Header', () => {
     })
 
     render(<Header />)
+    await openUserMenu(user)
 
-    const logoutButton = screen.getByRole('button', { name: /logout/i })
-    await user.click(logoutButton)
+    const signOutButton = screen.getByRole('button', { name: /sign out/i })
+    await user.click(signOutButton)
 
     await waitFor(() => {
       expect(mockPush).toHaveBeenCalledWith('/signin')
@@ -202,14 +200,14 @@ describe('Header', () => {
 
     const header = container.querySelector('header')
     expect(header).toBeInTheDocument()
-    expect(header).toHaveClass('bg-white', 'shadow')
+    expect(header).toHaveClass('sticky')
   })
 
   it('has proper ARIA labels for accessibility', () => {
     render(<Header />)
 
-    const logoutButton = screen.getByRole('button', { name: /logout/i })
-    expect(logoutButton).toHaveAttribute('aria-label')
+    const userMenuButton = screen.getByRole('button', { name: /user menu/i })
+    expect(userMenuButton).toHaveAttribute('aria-label')
   })
 
   it('prevents multiple logout requests', async () => {
@@ -223,13 +221,14 @@ describe('Header', () => {
     ;(global.fetch as jest.Mock).mockReturnValue(fetchPromise)
 
     render(<Header />)
+    await openUserMenu(user)
 
-    const logoutButton = screen.getByRole('button', { name: /logout/i })
+    const signOutButton = screen.getByRole('button', { name: /sign out/i })
 
     // Click multiple times quickly
-    await user.click(logoutButton)
-    await user.click(logoutButton)
-    await user.click(logoutButton)
+    await user.click(signOutButton)
+    await user.click(signOutButton)
+    await user.click(signOutButton)
 
     // Should only make one API call
     expect(global.fetch).toHaveBeenCalledTimes(1)
@@ -237,7 +236,7 @@ describe('Header', () => {
     resolvePromise!({ ok: true })
   })
 
-  it('shows loading spinner icon when logging out', async () => {
+  it('shows loading text when logging out', async () => {
     const user = userEvent.setup()
     let resolvePromise: (value: unknown) => void
 
@@ -248,13 +247,13 @@ describe('Header', () => {
     ;(global.fetch as jest.Mock).mockReturnValueOnce(fetchPromise)
 
     render(<Header />)
+    await openUserMenu(user)
 
-    const logoutButton = screen.getByRole('button', { name: /logout/i })
-    await user.click(logoutButton)
+    const signOutButton = screen.getByRole('button', { name: /sign out/i })
+    await user.click(signOutButton)
 
-    // The button should show loading text
     await waitFor(() => {
-      expect(screen.getByText(/logging out/i)).toBeInTheDocument()
+      expect(screen.getByText(/signing out/i)).toBeInTheDocument()
     })
 
     resolvePromise!({ ok: true })

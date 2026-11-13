@@ -67,3 +67,9 @@ test_us2_manual.py
 
 *.db
 !.env.example
+
+*.db
+!.env.example
+
+*.db
+!.env.example

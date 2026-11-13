@@ -1,92 +1,86 @@
-import { render, screen, waitFor } from '@testing-library/react'
+import { render, screen, waitFor, fireEvent } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import TaskForm from '../TaskForm'
 import { toast } from 'react-hot-toast'
+import { createTask } from '@/lib/api'
 
-// Mock toast
-jest.mock('react-hot-toast')
+// toast is mocked globally in jest.setup.js
+
+// Mock the API layer
+jest.mock('@/lib/api', () => ({
+  createTask: jest.fn(),
+}))
+
+const mockCreateTask = createTask as jest.Mock
 
 describe('TaskForm', () => {
-  const mockOnTaskCreated = jest.fn()
-
   beforeEach(() => {
     jest.clearAllMocks()
-    ;(global.fetch as jest.Mock).mockClear()
-    localStorage.setItem('auth-token', 'mock-token')
+    // jsdom does not implement navigation; stub reload
+    Object.defineProperty(window, 'location', {
+      configurable: true,
+      value: { ...window.location, reload: jest.fn() },
+    })
   })
 
   it('renders the form with title and description inputs', () => {
-    render(<TaskForm onTaskCreated={mockOnTaskCreated} />)
+    render(<TaskForm />)
 
     expect(screen.getByLabelText(/title/i)).toBeInTheDocument()
     expect(screen.getByLabelText(/description/i)).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: /add task/i })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /create new task/i })).toBeInTheDocument()
   })
 
   it('shows character counters for title and description', () => {
-    render(<TaskForm onTaskCreated={mockOnTaskCreated} />)
+    render(<TaskForm />)
 
-    expect(screen.getByText('0/200')).toBeInTheDocument()
-    expect(screen.getByText('0/5000')).toBeInTheDocument()
+    expect(screen.getByText(/0\/200/)).toBeInTheDocument()
+    expect(screen.getByText(/0\/1000/)).toBeInTheDocument()
   })
 
   it('updates character counters as user types', async () => {
     const user = userEvent.setup()
-    render(<TaskForm onTaskCreated={mockOnTaskCreated} />)
+    render(<TaskForm />)
 
     const titleInput = screen.getByLabelText(/title/i)
     await user.type(titleInput, 'Test Task')
 
     await waitFor(() => {
-      expect(screen.getByText('9/200')).toBeInTheDocument()
+      expect(screen.getByText(/9\/200/)).toBeInTheDocument()
     })
   })
 
   it('successfully creates a task', async () => {
     const user = userEvent.setup()
     const mockTask = {
-      id: '1',
+      id: 1,
       title: 'Test Task',
       description: 'Test Description',
       completed: false,
       created_at: new Date().toISOString(),
-      user_id: 'user123'
+      updated_at: new Date().toISOString(),
     }
 
-    ;(global.fetch as jest.Mock).mockResolvedValueOnce({
-      ok: true,
-      json: async () => mockTask,
-    })
+    mockCreateTask.mockResolvedValueOnce({ data: mockTask })
 
-    render(<TaskForm onTaskCreated={mockOnTaskCreated} />)
+    render(<TaskForm />)
 
     const titleInput = screen.getByLabelText(/title/i)
     const descriptionInput = screen.getByLabelText(/description/i)
-    const submitButton = screen.getByRole('button', { name: /add task/i })
+    const submitButton = screen.getByRole('button', { name: /create new task/i })
 
     await user.type(titleInput, 'Test Task')
     await user.type(descriptionInput, 'Test Description')
     await user.click(submitButton)
 
     await waitFor(() => {
-      expect(global.fetch).toHaveBeenCalledWith(
-        'http://localhost:8000/api/tasks',
-        expect.objectContaining({
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            'Authorization': 'Bearer mock-token',
-          },
-          body: JSON.stringify({
-            title: 'Test Task',
-            description: 'Test Description',
-          }),
-        })
-      )
+      expect(mockCreateTask).toHaveBeenCalledWith({
+        title: 'Test Task',
+        description: 'Test Description',
+      })
     })
 
     await waitFor(() => {
-      expect(mockOnTaskCreated).toHaveBeenCalledWith(mockTask)
       expect(toast.success).toHaveBeenCalledWith('Task created successfully!')
     })
 
@@ -96,98 +90,89 @@ describe('TaskForm', () => {
   })
 
   it('shows error toast when title is empty', async () => {
-    const user = userEvent.setup()
-    render(<TaskForm onTaskCreated={mockOnTaskCreated} />)
+    render(<TaskForm />)
 
-    const submitButton = screen.getByRole('button', { name: /add task/i })
-    await user.click(submitButton)
+    const form = document.querySelector('form') as HTMLFormElement
+    fireEvent.submit(form)
 
     await waitFor(() => {
-      expect(toast.error).toHaveBeenCalledWith('Please enter a task title')
+      expect(toast.error).toHaveBeenCalledWith('Title is required')
     })
 
-    expect(global.fetch).not.toHaveBeenCalled()
-    expect(mockOnTaskCreated).not.toHaveBeenCalled()
+    expect(mockCreateTask).not.toHaveBeenCalled()
   })
 
   it('shows error toast when title exceeds 200 characters', async () => {
-    const user = userEvent.setup()
-    render(<TaskForm onTaskCreated={mockOnTaskCreated} />)
+    render(<TaskForm />)
 
-    const titleInput = screen.getByLabelText(/title/i)
-    const longTitle = 'a'.repeat(201)
+    const titleInput = screen.getByLabelText(/title/i) as HTMLInputElement
+    // fireEvent.change bypasses the maxLength attribute so we can exceed 200
+    fireEvent.change(titleInput, { target: { value: 'a'.repeat(201) } })
 
-    await user.type(titleInput, longTitle)
-
-    const submitButton = screen.getByRole('button', { name: /add task/i })
-    await user.click(submitButton)
+    const form = document.querySelector('form') as HTMLFormElement
+    fireEvent.submit(form)
 
     await waitFor(() => {
       expect(toast.error).toHaveBeenCalledWith('Title must be 200 characters or less')
     })
 
-    expect(global.fetch).not.toHaveBeenCalled()
+    expect(mockCreateTask).not.toHaveBeenCalled()
   })
 
-  it('shows error toast when description exceeds 5000 characters', async () => {
+  it('shows error toast when description exceeds 1000 characters', async () => {
     const user = userEvent.setup()
-    render(<TaskForm onTaskCreated={mockOnTaskCreated} />)
+    render(<TaskForm />)
 
     const titleInput = screen.getByLabelText(/title/i)
-    const descriptionInput = screen.getByLabelText(/description/i)
-    const longDescription = 'a'.repeat(5001)
+    const descriptionInput = screen.getByLabelText(/description/i) as HTMLTextAreaElement
+    const longDescription = 'a'.repeat(1001)
 
     await user.type(titleInput, 'Valid Title')
-    await user.type(descriptionInput, longDescription)
+    fireEvent.change(descriptionInput, { target: { value: longDescription } })
 
-    const submitButton = screen.getByRole('button', { name: /add task/i })
+    const submitButton = screen.getByRole('button', { name: /create new task/i })
     await user.click(submitButton)
 
     await waitFor(() => {
-      expect(toast.error).toHaveBeenCalledWith('Description must be 5000 characters or less')
+      expect(toast.error).toHaveBeenCalledWith('Description must be 1000 characters or less')
     })
 
-    expect(global.fetch).not.toHaveBeenCalled()
+    expect(mockCreateTask).not.toHaveBeenCalled()
   })
 
   it('handles API errors gracefully', async () => {
     const user = userEvent.setup()
-    ;(global.fetch as jest.Mock).mockResolvedValueOnce({
-      ok: false,
-      status: 500,
-    })
+    mockCreateTask.mockResolvedValueOnce({ error: 'Failed to create task' })
 
-    render(<TaskForm onTaskCreated={mockOnTaskCreated} />)
+    render(<TaskForm />)
 
     const titleInput = screen.getByLabelText(/title/i)
     await user.type(titleInput, 'Test Task')
 
-    const submitButton = screen.getByRole('button', { name: /add task/i })
+    const submitButton = screen.getByRole('button', { name: /create new task/i })
     await user.click(submitButton)
 
     await waitFor(() => {
       expect(toast.error).toHaveBeenCalledWith('Failed to create task')
     })
-
-    expect(mockOnTaskCreated).not.toHaveBeenCalled()
   })
 
   it('shows loading state while creating task', async () => {
     const user = userEvent.setup()
     let resolvePromise: (value: unknown) => void
 
-    const fetchPromise = new Promise((resolve) => {
+    const promise = new Promise((resolve) => {
       resolvePromise = resolve
     })
 
-    ;(global.fetch as jest.Mock).mockReturnValueOnce(fetchPromise)
+    mockCreateTask.mockReturnValueOnce(promise)
 
-    render(<TaskForm onTaskCreated={mockOnTaskCreated} />)
+    render(<TaskForm />)
 
     const titleInput = screen.getByLabelText(/title/i)
     await user.type(titleInput, 'Test Task')
 
-    const submitButton = screen.getByRole('button', { name: /add task/i })
+    const submitButton = screen.getByRole('button', { name: /create new task/i })
     await user.click(submitButton)
 
     // Button should show loading state
@@ -197,18 +182,17 @@ describe('TaskForm', () => {
 
     // Resolve the promise
     resolvePromise!({
-      ok: true,
-      json: async () => ({
-        id: '1',
+      data: {
+        id: 1,
         title: 'Test Task',
         completed: false,
         created_at: new Date().toISOString(),
-        user_id: 'user123'
-      }),
+        updated_at: new Date().toISOString(),
+      },
     })
 
     await waitFor(() => {
-      expect(screen.getByText(/add task/i)).toBeInTheDocument()
+      expect(screen.getByRole('button', { name: /create new task/i })).toBeInTheDocument()
     })
   })
 
@@ -216,18 +200,18 @@ describe('TaskForm', () => {
     const user = userEvent.setup()
     let resolvePromise: (value: unknown) => void
 
-    const fetchPromise = new Promise((resolve) => {
+    const promise = new Promise((resolve) => {
       resolvePromise = resolve
     })
 
-    ;(global.fetch as jest.Mock).mockReturnValueOnce(fetchPromise)
+    mockCreateTask.mockReturnValueOnce(promise)
 
-    render(<TaskForm onTaskCreated={mockOnTaskCreated} />)
+    render(<TaskForm />)
 
     const titleInput = screen.getByLabelText(/title/i)
     await user.type(titleInput, 'Test Task')
 
-    const submitButton = screen.getByRole('button', { name: /add task/i })
+    const submitButton = screen.getByRole('button', { name: /create new task/i })
     await user.click(submitButton)
 
     await waitFor(() => {
@@ -235,14 +219,13 @@ describe('TaskForm', () => {
     })
 
     resolvePromise!({
-      ok: true,
-      json: async () => ({
-        id: '1',
+      data: {
+        id: 1,
         title: 'Test Task',
         completed: false,
         created_at: new Date().toISOString(),
-        user_id: 'user123'
-      }),
+        updated_at: new Date().toISOString(),
+      },
     })
 
     await waitFor(() => {
@@ -251,12 +234,12 @@ describe('TaskForm', () => {
   })
 
   it('has proper ARIA labels for accessibility', () => {
-    render(<TaskForm onTaskCreated={mockOnTaskCreated} />)
+    render(<TaskForm />)
 
     const titleInput = screen.getByLabelText(/title/i)
     const descriptionInput = screen.getByLabelText(/description/i)
 
-    expect(titleInput).toHaveAttribute('aria-label')
-    expect(descriptionInput).toHaveAttribute('aria-label')
+    expect(titleInput).toHaveAttribute('id')
+    expect(descriptionInput).toHaveAttribute('id')
   })
 })

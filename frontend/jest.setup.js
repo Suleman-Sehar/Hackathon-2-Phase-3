@@ -1,15 +1,15 @@
 // Learn more: https://github.com/testing-library/jest-dom
 import '@testing-library/jest-dom'
 
-// Mock react-hot-toast
-jest.mock('react-hot-toast', () => ({
-  toast: {
+// Mock react-hot-toast (both named `toast` and default export interop)
+jest.mock('react-hot-toast', () => {
+  const toast = {
     success: jest.fn(),
     error: jest.fn(),
     loading: jest.fn(),
-  },
-  Toaster: () => null,
-}))
+  }
+  return { __esModule: true, toast, default: toast, Toaster: () => null }
+})
 
 // Mock Next.js router
 jest.mock('next/navigation', () => ({
